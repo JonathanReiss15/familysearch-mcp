@@ -52,7 +52,7 @@ function saveConfig(config) {
 
 function readLoggedInUser(page) {
   return page.evaluate(() => {
-    const userKey = Object.keys(localStorage).find((key) => key.endsWith('-v3-user'));
+    const userKey = Object.keys(localStorage).find((key) => /-v\d+-user$/.test(key));
     if (!userKey) {
       return null;
     }
@@ -92,6 +92,7 @@ async function main() {
   const context = await chromium.launchPersistentContext(braveProfileDir, {
     executablePath: bravePath,
     headless: false,
+    chromiumSandbox: true,
     viewport: null,
     ignoreDefaultArgs: ['--enable-automation'],
     args: ['--disable-blink-features=AutomationControlled'],
@@ -103,7 +104,7 @@ async function main() {
   try {
     await page.waitForFunction(
       () => {
-        const userKey = Object.keys(localStorage).find((key) => key.endsWith('-v3-user'));
+        const userKey = Object.keys(localStorage).find((key) => /-v\d+-user$/.test(key));
         if (!userKey) {
           return false;
         }
@@ -117,8 +118,8 @@ async function main() {
       },
       { timeout: 5 * 60 * 1000 },
     );
-  } catch {
-    console.error('Timed out waiting for login.');
+  } catch (error) {
+    console.error('Timed out waiting for login.', error);
     await context.close();
     process.exit(1);
   }
