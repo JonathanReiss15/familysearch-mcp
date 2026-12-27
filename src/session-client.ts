@@ -282,13 +282,15 @@ export class FamilySearchSessionClient {
       parents?: Array<{
         parent1?: PersonSummary;
         parent2?: PersonSummary;
-        children?: PersonSummary[];
+        children?: Array<PersonSummary | { child?: PersonSummary }>;
       }>;
       spouses?: Array<{
+        parent1?: PersonSummary;
+        parent2?: PersonSummary;
         spouse1?: PersonSummary;
         spouse2?: PersonSummary;
-        children?: PersonSummary[];
-        event?: { details?: { date?: { original?: string }; place?: { localizedText?: string } } };
+        children?: Array<PersonSummary | { child?: PersonSummary }>;
+        event?: { details?: { date?: { original?: string; originalText?: string }; place?: { localizedText?: string; originalText?: string } } };
       }>;
     }>(`/service/tree/tree-data/r9/family-members/person/${personId}`, {
       includePhotos: true,
@@ -363,15 +365,13 @@ export class FamilySearchSessionClient {
       const family = await this.getFamilyMembers(currentId);
       const children = new Map<string, PersonSummary>();
 
-      for (const spouseGroup of family.spouses || []) {
-        for (const child of spouseGroup.children || []) {
-          if (child.id) children.set(child.id, child);
-        }
-      }
+      const unwrapChild = (entry: PersonSummary | { child?: PersonSummary }): PersonSummary | undefined =>
+        'child' in entry && entry.child ? entry.child : (entry as PersonSummary);
 
-      for (const parentGroup of family.parents || []) {
-        for (const child of parentGroup.children || []) {
-          if (child.id && child.id !== currentId) children.set(child.id, child);
+      for (const spouseGroup of family.spouses || []) {
+        for (const rawChild of spouseGroup.children || []) {
+          const child = unwrapChild(rawChild);
+          if (child?.id) children.set(child.id, child);
         }
       }
 

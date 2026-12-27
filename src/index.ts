@@ -312,6 +312,45 @@ server.tool(
 );
 
 server.tool(
+  'get-family-members',
+  'Get parents, siblings, spouses, and children for a specific person',
+  {
+    personId: z.string().describe('Person ID'),
+  },
+  async ({ personId }: { personId: string }) => {
+    if (!isAuthenticated()) {
+      return { content: [{ type: 'text', text: authRequiredText() }] };
+    }
+
+    try {
+      const family = await sessionClient.getFamilyMembers(personId);
+      const unwrap = (entry: { id?: string; name?: string; lifespan?: string; child?: { id?: string; name?: string; lifespan?: string } }) =>
+        entry.child ? entry.child : entry;
+      const fmt = (p?: { id?: string; name?: string; lifespan?: string }) =>
+        p ? `${p.name || 'Unknown'} (${p.lifespan || '?'}) [${p.id || '?'}]` : 'Unknown';
+
+      const lines: string[] = [`Family Members for ${personId}:`];
+      for (const group of family.parents || []) {
+        lines.push(`Parents: ${fmt(group.parent1)} + ${fmt(group.parent2)}`);
+        const kids = (group.children || []).map((c) => fmt(unwrap(c)));
+        if (kids.length) lines.push(`  Children/Siblings: ${kids.join(' | ')}`);
+      }
+      for (const group of family.spouses || []) {
+        const s1 = group.parent1 || group.spouse1;
+        const s2 = group.parent2 || group.spouse2;
+        lines.push(`Couple: ${fmt(s1)} + ${fmt(s2)}`);
+        const kids = (group.children || []).map((c) => fmt(unwrap(c)));
+        if (kids.length) lines.push(`  Children: ${kids.join(' | ')}`);
+      }
+
+      return { content: [{ type: 'text', text: lines.join('\n') }] };
+    } catch (error) {
+      return { content: [{ type: 'text', text: `Error fetching family members: ${formatError(error)}` }] };
+    }
+  },
+);
+
+server.tool(
   'search-records',
   'Search for historical records in FamilySearch',
   {
