@@ -20,6 +20,10 @@ const BRAVE_PATHS = {
   win32: [
     join(process.env.PROGRAMFILES || 'C:\\Program Files', 'BraveSoftware/Brave-Browser/Application/brave.exe'),
     join(process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)', 'BraveSoftware/Brave-Browser/Application/brave.exe'),
+    join(process.env.PROGRAMFILES || 'C:\\Program Files', 'Google/Chrome/Application/chrome.exe'),
+    join(process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)', 'Google/Chrome/Application/chrome.exe'),
+    join(process.env.PROGRAMFILES || 'C:\\Program Files', 'Microsoft/Edge/Application/msedge.exe'),
+    join(process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)', 'Microsoft/Edge/Application/msedge.exe'),
   ],
 };
 
@@ -98,26 +102,33 @@ async function main() {
   });
 
   const page = context.pages()[0] || (await context.newPage());
-  await page.goto('https://www.familysearch.org/en/');
+  await page.goto('https://www.familysearch.org/en/', { waitUntil: 'domcontentloaded' });
 
-  try {
-    await page.waitForFunction(
-      () => {
+  const deadline = Date.now() + 5 * 60 * 1000;
+  let loggedIn = false;
+  while (Date.now() < deadline) {
+    try {
+      const ok = await page.evaluate(() => {
         const userKey = Object.keys(localStorage).find((key) => key.endsWith('-v3-user'));
-        if (!userKey) {
-          return false;
-        }
-
+        if (!userKey) return false;
         try {
           const data = JSON.parse(localStorage.getItem(userKey) || '{}');
           return Boolean(data.user?.cisId);
         } catch {
           return false;
         }
-      },
-      { timeout: 5 * 60 * 1000 },
-    );
-  } catch {
+      });
+      if (ok) {
+        loggedIn = true;
+        break;
+      }
+    } catch {
+      // Ignore transient navigation / execution context destroyed errors during redirects
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+
+  if (!loggedIn) {
     console.error('Timed out waiting for login.');
     await context.close();
     process.exit(1);
